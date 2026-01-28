@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Figma 风格画布</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            overflow: hidden;
+            background: #1e1e1e;
+        }
+
+        #viewport {
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            position: relative;
+            cursor: default;
+            background: #2c2c2c;
+        }
+
+        #viewport.grabbing {
+            cursor: grabbing !important;
+        }
+
+        #canvas {
+            position: absolute;
+            transform-origin: 0 0;
+            will-change: transform;
+        }
+
+        /* 网格背景 */
+        #grid {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+
+        /* 画布上的元素 */
+        .canvas-element {
+            position: absolute;
+            border: 2px solid #0d99ff;
+            background: rgba(255, 255, 255, 0.9);
+            border-radius: 8px;
+            cursor: move;
+            user-select: none;
+            transition: box-shadow 0.2s, transform 0.1s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+            color: #333;
+            font-weight: 500;
+        }
+
+        .canvas-element:hover {
+            box-shadow: 0 4px 12px rgba(13, 153, 255, 0.3);
+            transform: translateY(-1px);
+        }
+
+        .canvas-element.selected {
+            border-color: #0d99ff;
+            box-shadow: 0 0 0 3px rgba(13, 153, 255, 0.2);
+        }
+
+        .canvas-element:active {
+            cursor: grabbing;
+        }
+
+        /* 工具栏 */
+        .toolbar {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            padding: 12px 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+            display: flex;
+            gap: 15px;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .toolbar button {
+            padding: 8px 16px;
+            border: none;
+            background: #0d99ff;
+            color: white;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+
+        .toolbar button:hover {
+            background: #0080e0;
+            transform: translateY(-1px);
+        }
+
+        .toolbar .divider {
+            width: 1px;
+            height: 24px;
+            background: #ddd;
+        }
+
+        .zoom-info {
+            font-size: 13px;
+            color: #666;
+            font-weight: 500;
+            min-width: 60px;
+            text-align: center;
+        }
+
+        /* 信息面板 */
+        .info-panel {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            padding: 12px 16px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            font-size: 12px;
+            color: #666;
+            z-index: 1000;
+        }
+
+        .info-panel div {
+            margin: 4px 0;
+        }
+
+        /* 提示信息 */
+        .hints {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            padding: 16px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            font-size: 12px;
+            color: #666;
+            z-index: 1000;
+            max-width: 250px;
+        }
+
+        .hints h3 {
+            font-size: 13px;
+            color: #333;
+            margin-bottom: 8px;
+            font-weight: 600;
+        }
+
+        .hints div {
+            margin: 4px 0;
+            line-height: 1.5;
+        }
+
+        .hints kbd {
+            background: #f0f0f0;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: monospace;
+            font-size: 11px;
+        }
+
+        /* 自定义滚动条 */
+        .scrollbar {
+            position: absolute;
+            background: rgba(0, 0, 0, 0.1);
+            z-index: 100;
+            transition: opacity 0.2s;
+        }
+
+        .scrollbar:hover {
+            background: rgba(0, 0, 0, 0.15);
+        }
+
+        .scrollbar.scrollbar-horizontal {
+            bottom: 0;
+            left: 0;
+            right: 15px;
+            height: 15px;
+        }
+
+        .scrollbar.scrollbar-vertical {
+            top: 0;
+            right: 0;
+            bottom: 15px;
+            width: 15px;
+        }
+
+        .scrollbar-thumb {
+            position: absolute;
+            background: rgba(0, 0, 0, 0.4);
+            border-radius: 7px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .scrollbar-thumb:hover {
+            background: rgba(0, 0, 0, 0.6);
+        }
+
+        .scrollbar-thumb:active {
+            background: rgba(0, 0, 0, 0.7);
+        }
+
+        .scrollbar-horizontal .scrollbar-thumb {
+            height: 100%;
+            min-width: 40px;
+        }
+
+        .scrollbar-vertical .scrollbar-thumb {
+            width: 100%;
+            min-height: 40px;
+        }
+
+        /* 滚动条交叉区域 */
+        .scrollbar-corner {
+            position: absolute;
+            bottom: 0;
+            right: 0;
+            width: 15px;
+            height: 15px;
+            background: rgba(0, 0, 0, 0.05);
+            z-index: 101;
+        }
+    </style>
+</head>
+<body>
+    <div class="toolbar">
+        <button onclick="canvas.resetView()">重置视图</button>
+        <button onclick="canvas.addElement()">添加元素</button>
+        <div class="divider"></div>
+        <button onclick="canvas.zoomIn()">放大 +</button>
+        <button onclick="canvas.zoomOut()">缩小 -</button>
+        <span class="zoom-info" id="zoomInfo">100%</span>
+    </div>
+
+    <div class="hints">
+        <h3>💡 操作提示</h3>
+        <div><kbd>鼠标滚轮</kbd> 缩放画布</div>
+        <div><kbd>拖拽元素</kbd> 移动元素</div>
+        <div><kbd>拖拽空白</kbd> 移动画布</div>
+        <div><kbd>拖拽滚动条</kbd> 滚动画布</div>
+        <div><kbd>双击空白</kbd> 添加元素</div>
+    </div>
+
+    <div class="info-panel" id="infoPanel">
+        <div>位置: <span id="posInfo">0, 0</span></div>
+        <div>缩放: <span id="scaleInfo">100%</span></div>
+    </div>
+
+    <div id="viewport">
+        <canvas id="grid"></canvas>
+        <div id="canvas"></div>
+        
+        <!-- 水平滚动条 -->
+        <div class="scrollbar scrollbar-horizontal" id="scrollbarH">
+            <div class="scrollbar-thumb" id="thumbH"></div>
+        </div>
+        
+        <!-- 垂直滚动条 -->
+        <div class="scrollbar scrollbar-vertical" id="scrollbarV">
+            <div class="scrollbar-thumb" id="thumbV"></div>
+        </div>
+        
+        <!-- 滚动条交叉角 -->
+        <div class="scrollbar-corner"></div>
+    </div>
+
+    <script>
+        class FigmaCanvas {
+            constructor() {
+                this.viewport = document.getElementById('viewport');
+                this.canvas = document.getElementById('canvas');
+                this.gridCanvas = document.getElementById('grid');
+                this.gridCtx = this.gridCanvas.getContext('2d');
+                
+                // 滚动条元素
+                this.scrollbarH = document.getElementById('scrollbarH');
+                this.scrollbarV = document.getElementById('scrollbarV');
+                this.thumbH = document.getElementById('thumbH');
+                this.thumbV = document.getElementById('thumbV');
+                
+                // 画布状态
+                this.scale = 1;
+                this.translateX = 0;
+                this.translateY = 0;
+                
+                // 虚拟画布大小（定义可滚动区域）
+                this.virtualWidth = 5000;
+                this.virtualHeight = 5000;
+                this.virtualOffsetX = -2500;
+                this.virtualOffsetY = -2500;
+                
+                // 交互状态
+                this.isPanning = false;
+                this.isDraggingElement = false;
+                this.isDraggingScrollbarH = false;
+                this.isDraggingScrollbarV = false;
+                this.lastMouseX = 0;
+                this.lastMouseY = 0;
+                this.draggedElement = null;
+                this.elementOffsetX = 0;
+                this.elementOffsetY = 0;
+                this.scrollbarDragStart = 0;
+                this.scrollbarPosStart = 0;
+                
+                // 元素管理
+                this.elements = [];
+                this.elementIdCounter = 0;
+                
+                this.init();
+            }
+            
+            init() {
+                // 设置画布尺寸
+                this.resizeGrid();
+                window.addEventListener('resize', () => this.resizeGrid());
+                
+                // 绑定事件
+                this.bindEvents();
+                
+                // 初始化网格
+                this.drawGrid();
+                
+                // 添加一些初始元素
+                this.addElement(300, 200, 150, 100, '元素 1');
+                this.addElement(500, 300, 180, 120, '元素 2');
+                this.addElement(200, 400, 200, 80, '元素 3');
+                
+                // 更新视图
+                this.updateTransform();
+                
+                // 更新滚动条
+                this.updateScrollbars();
+            }
+            
+            resizeGrid() {
+                this.gridCanvas.width = window.innerWidth;
+                this.gridCanvas.height = window.innerHeight;
+                this.drawGrid();
+            }
+            
+            bindEvents() {
+                // 鼠标滚轮缩放
+                this.viewport.addEventListener('wheel', (e) => this.handleWheel(e), { passive: false });
+                
+                // 鼠标按下
+                this.viewport.addEventListener('mousedown', (e) => this.handleMouseDown(e));
+                
+                // 鼠标移动
+                window.addEventListener('mousemove', (e) => this.handleMouseMove(e));
+                
+                // 鼠标释放
+                window.addEventListener('mouseup', (e) => this.handleMouseUp(e));
+                
+                // 双击添加元素
+                this.viewport.addEventListener('dblclick', (e) => this.handleDoubleClick(e));
+                
+                // 滚动条事件
+                this.thumbH.addEventListener('mousedown', (e) => this.handleScrollbarMouseDown(e, 'horizontal'));
+                this.thumbV.addEventListener('mousedown', (e) => this.handleScrollbarMouseDown(e, 'vertical'));
+                
+                // 点击滚动条轨道跳转
+                this.scrollbarH.addEventListener('mousedown', (e) => {
+                    if (e.target === this.scrollbarH) {
+                        this.handleScrollbarTrackClick(e, 'horizontal');
+                    }
+                });
+                this.scrollbarV.addEventListener('mousedown', (e) => {
+                    if (e.target === this.scrollbarV) {
+                        this.handleScrollbarTrackClick(e, 'vertical');
+                    }
+                });
+            }
+            
+            handleWheel(e) {
+                e.preventDefault();
+                
+                // 获取鼠标在视口中的位置
+                const rect = this.viewport.getBoundingClientRect();
+                const mouseX = e.clientX - rect.left;
+                const mouseY = e.clientY - rect.top;
+                
+                // 计算鼠标在画布中的位置（缩放前）
+                const canvasX = (mouseX - this.translateX) / this.scale;
+                const canvasY = (mouseY - this.translateY) / this.scale;
+                
+                // 缩放因子
+                const delta = e.deltaY > 0 ? 0.9 : 1.1;
+                const newScale = Math.min(Math.max(0.1, this.scale * delta), 5);
+                
+                // 计算新的平移量，使鼠标位置保持不变
+                this.translateX = mouseX - canvasX * newScale;
+                this.translateY = mouseY - canvasY * newScale;
+                this.scale = newScale;
+                
+                this.updateTransform();
+                this.drawGrid();
+                this.updateScrollbars();
+            }
+            
+            handleMouseDown(e) {
+                const target = e.target;
+                
+                // 检查是否点击了滚动条（已在单独的事件处理器中处理）
+                if (target === this.thumbH || target === this.thumbV || 
+                    target === this.scrollbarH || target === this.scrollbarV) {
+                    return;
+                }
+                
+                // 检查是否点击了元素
+                if (target.classList.contains('canvas-element')) {
+                    this.isDraggingElement = true;
+                    this.draggedElement = target;
+                    
+                    // 计算鼠标相对于元素的偏移
+                    const rect = target.getBoundingClientRect();
+                    this.elementOffsetX = e.clientX - rect.left;
+                    this.elementOffsetY = e.clientY - rect.top;
+                    
+                    // 选中元素
+                    this.elements.forEach(el => el.element.classList.remove('selected'));
+                    target.classList.add('selected');
+                    
+                    e.stopPropagation();
+                } 
+                // 点击空白区域拖拽画布（只允许左键）
+                else if (e.button === 0 && (target === this.viewport || target === this.gridCanvas || target === this.canvas)) {
+                    this.isPanning = true;
+                    this.viewport.classList.add('grabbing');
+                    this.lastMouseX = e.clientX;
+                    this.lastMouseY = e.clientY;
+                    
+                    // 取消所有元素的选中状态
+                    this.elements.forEach(el => el.element.classList.remove('selected'));
+                }
+            }
+            
+            handleMouseMove(e) {
+                if (this.isDraggingScrollbarH) {
+                    // 拖动水平滚动条
+                    const rect = this.scrollbarH.getBoundingClientRect();
+                    const mouseX = e.clientX - rect.left;
+                    const delta = mouseX - this.scrollbarDragStart;
+                    
+                    const scrollbarWidth = rect.width;
+                    const thumbWidth = this.thumbH.offsetWidth;
+                    const maxScroll = scrollbarWidth - thumbWidth;
+                    
+                    const newThumbPos = Math.max(0, Math.min(maxScroll, this.scrollbarPosStart + delta));
+                    const scrollPercent = newThumbPos / maxScroll;
+                    
+                    const viewportWidth = this.viewport.offsetWidth;
+                    const scaledVirtualWidth = this.virtualWidth * this.scale;
+                    const maxTranslateX = viewportWidth - scaledVirtualWidth;
+                    
+                    this.translateX = -scrollPercent * (scaledVirtualWidth - viewportWidth);
+                    
+                    this.updateTransform();
+                    this.drawGrid();
+                    this.updateScrollbars();
+                    
+                } else if (this.isDraggingScrollbarV) {
+                    // 拖动垂直滚动条
+                    const rect = this.scrollbarV.getBoundingClientRect();
+                    const mouseY = e.clientY - rect.top;
+                    const delta = mouseY - this.scrollbarDragStart;
+                    
+                    const scrollbarHeight = rect.height;
+                    const thumbHeight = this.thumbV.offsetHeight;
+                    const maxScroll = scrollbarHeight - thumbHeight;
+                    
+                    const newThumbPos = Math.max(0, Math.min(maxScroll, this.scrollbarPosStart + delta));
+                    const scrollPercent = newThumbPos / maxScroll;
+                    
+                    const viewportHeight = this.viewport.offsetHeight;
+                    const scaledVirtualHeight = this.virtualHeight * this.scale;
+                    
+                    this.translateY = -scrollPercent * (scaledVirtualHeight - viewportHeight);
+                    
+                    this.updateTransform();
+                    this.drawGrid();
+                    this.updateScrollbars();
+                    
+                } else if (this.isDraggingElement && this.draggedElement) {
+                    // 拖拽元素
+                    const rect = this.viewport.getBoundingClientRect();
+                    
+                    // 将屏幕坐标转换为画布坐标
+                    const screenX = e.clientX - rect.left;
+                    const screenY = e.clientY - rect.top;
+                    
+                    const canvasX = (screenX - this.translateX) / this.scale;
+                    const canvasY = (screenY - this.translateY) / this.scale;
+                    
+                    // 应用偏移
+                    const newX = canvasX - this.elementOffsetX / this.scale;
+                    const newY = canvasY - this.elementOffsetY / this.scale;
+                    
+                    this.draggedElement.style.left = newX + 'px';
+                    this.draggedElement.style.top = newY + 'px';
+                    
+                } else if (this.isPanning) {
+                    // 拖拽画布
+                    const deltaX = e.clientX - this.lastMouseX;
+                    const deltaY = e.clientY - this.lastMouseY;
+                    
+                    this.translateX += deltaX;
+                    this.translateY += deltaY;
+                    
+                    this.lastMouseX = e.clientX;
+                    this.lastMouseY = e.clientY;
+                    
+                    this.updateTransform();
+                    this.drawGrid();
+                    this.updateScrollbars();
+                }
+            }
+            
+            handleMouseUp(e) {
+                this.isPanning = false;
+                this.isDraggingElement = false;
+                this.isDraggingScrollbarH = false;
+                this.isDraggingScrollbarV = false;
+                this.draggedElement = null;
+                this.viewport.classList.remove('grabbing');
+            }
+            
+            handleDoubleClick(e) {
+                if (e.target === this.viewport || e.target === this.gridCanvas) {
+                    const rect = this.viewport.getBoundingClientRect();
+                    const screenX = e.clientX - rect.left;
+                    const screenY = e.clientY - rect.top;
+                    
+                    const canvasX = (screenX - this.translateX) / this.scale;
+                    const canvasY = (screenY - this.translateY) / this.scale;
+                    
+                    this.addElement(canvasX - 75, canvasY - 50, 150, 100);
+                }
+            }
+            
+            updateTransform() {
+                // 应用变换
+                this.canvas.style.transform = 
+                    `translate(${this.translateX}px, ${this.translateY}px) scale(${this.scale})`;
+                
+                // 更新信息显示
+                document.getElementById('zoomInfo').textContent = 
+                    Math.round(this.scale * 100) + '%';
+                document.getElementById('scaleInfo').textContent = 
+                    Math.round(this.scale * 100) + '%';
+                document.getElementById('posInfo').textContent = 
+                    `${Math.round(this.translateX)}, ${Math.round(this.translateY)}`;
+            }
+            
+            drawGrid() {
+                const ctx = this.gridCtx;
+                const width = this.gridCanvas.width;
+                const height = this.gridCanvas.height;
+                
+                ctx.clearRect(0, 0, width, height);
+                
+                // 网格大小
+                const gridSize = 50 * this.scale;
+                
+                // 计算网格起始位置
+                const startX = this.translateX % gridSize;
+                const startY = this.translateY % gridSize;
+                
+                // 绘制网格
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+                ctx.lineWidth = 1;
+                
+                ctx.beginPath();
+                for (let x = startX; x < width; x += gridSize) {
+                    ctx.moveTo(x, 0);
+                    ctx.lineTo(x, height);
+                }
+                for (let y = startY; y < height; y += gridSize) {
+                    ctx.moveTo(0, y);
+                    ctx.lineTo(width, y);
+                }
+                ctx.stroke();
+            }
+            
+            addElement(x, y, width, height, text) {
+                // 如果没有提供参数，在画布中心创建
+                if (x === undefined) {
+                    const rect = this.viewport.getBoundingClientRect();
+                    const centerX = (rect.width / 2 - this.translateX) / this.scale;
+                    const centerY = (rect.height / 2 - this.translateY) / this.scale;
+                    
+                    x = centerX - 75;
+                    y = centerY - 50;
+                    width = 150;
+                    height = 100;
+                }
+                
+                if (!text) {
+                    text = `元素 ${++this.elementIdCounter}`;
+                }
+                
+                const element = document.createElement('div');
+                element.className = 'canvas-element';
+                element.style.left = x + 'px';
+                element.style.top = y + 'px';
+                element.style.width = width + 'px';
+                element.style.height = height + 'px';
+                element.textContent = text;
+                
+                this.canvas.appendChild(element);
+                this.elements.push({ element, x, y, width, height });
+            }
+            
+            zoomIn() {
+                const rect = this.viewport.getBoundingClientRect();
+                const centerX = rect.width / 2;
+                const centerY = rect.height / 2;
+                
+                const canvasX = (centerX - this.translateX) / this.scale;
+                const canvasY = (centerY - this.translateY) / this.scale;
+                
+                const newScale = Math.min(this.scale * 1.2, 5);
+                
+                this.translateX = centerX - canvasX * newScale;
+                this.translateY = centerY - canvasY * newScale;
+                this.scale = newScale;
+                
+                this.updateTransform();
+                this.drawGrid();
+                this.updateScrollbars();
+            }
+            
+            zoomOut() {
+                const rect = this.viewport.getBoundingClientRect();
+                const centerX = rect.width / 2;
+                const centerY = rect.height / 2;
+                
+                const canvasX = (centerX - this.translateX) / this.scale;
+                const canvasY = (centerY - this.translateY) / this.scale;
+                
+                const newScale = Math.max(this.scale * 0.8, 0.1);
+                
+                this.translateX = centerX - canvasX * newScale;
+                this.translateY = centerY - canvasY * newScale;
+                this.scale = newScale;
+                
+                this.updateTransform();
+                this.drawGrid();
+                this.updateScrollbars();
+            }
+            
+            resetView() {
+                this.scale = 1;
+                this.translateX = 0;
+                this.translateY = 0;
+                this.updateTransform();
+                this.drawGrid();
+                this.updateScrollbars();
+            }
+            
+            // 更新滚动条位置和大小
+            updateScrollbars() {
+                const viewportWidth = this.viewport.offsetWidth;
+                const viewportHeight = this.viewport.offsetHeight;
+                const scaledVirtualWidth = this.virtualWidth * this.scale;
+                const scaledVirtualHeight = this.virtualHeight * this.scale;
+                
+                // 计算水平滚动条
+                const hRatio = viewportWidth / scaledVirtualWidth;
+                const hThumbWidth = Math.max(40, this.scrollbarH.offsetWidth * hRatio);
+                const hScrollableWidth = this.scrollbarH.offsetWidth - hThumbWidth;
+                
+                if (hRatio >= 1) {
+                    // 不需要水平滚动条
+                    this.scrollbarH.style.opacity = '0';
+                    this.scrollbarH.style.pointerEvents = 'none';
+                } else {
+                    this.scrollbarH.style.opacity = '1';
+                    this.scrollbarH.style.pointerEvents = 'auto';
+                    
+                    // 计算滚动位置
+                    const hScrollPercent = -this.translateX / (scaledVirtualWidth - viewportWidth);
+                    const hThumbPos = hScrollPercent * hScrollableWidth;
+                    
+                    this.thumbH.style.width = hThumbWidth + 'px';
+                    this.thumbH.style.left = Math.max(0, Math.min(hScrollableWidth, hThumbPos)) + 'px';
+                }
+                
+                // 计算垂直滚动条
+                const vRatio = viewportHeight / scaledVirtualHeight;
+                const vThumbHeight = Math.max(40, this.scrollbarV.offsetHeight * vRatio);
+                const vScrollableHeight = this.scrollbarV.offsetHeight - vThumbHeight;
+                
+                if (vRatio >= 1) {
+                    // 不需要垂直滚动条
+                    this.scrollbarV.style.opacity = '0';
+                    this.scrollbarV.style.pointerEvents = 'none';
+                } else {
+                    this.scrollbarV.style.opacity = '1';
+                    this.scrollbarV.style.pointerEvents = 'auto';
+                    
+                    // 计算滚动位置
+                    const vScrollPercent = -this.translateY / (scaledVirtualHeight - viewportHeight);
+                    const vThumbPos = vScrollPercent * vScrollableHeight;
+                    
+                    this.thumbV.style.height = vThumbHeight + 'px';
+                    this.thumbV.style.top = Math.max(0, Math.min(vScrollableHeight, vThumbPos)) + 'px';
+                }
+            }
+            
+            // 处理滚动条拖动开始
+            handleScrollbarMouseDown(e, direction) {
+                e.preventDefault();
+                e.stopPropagation();
+                
+                if (direction === 'horizontal') {
+                    this.isDraggingScrollbarH = true;
+                    const rect = this.scrollbarH.getBoundingClientRect();
+                    this.scrollbarDragStart = e.clientX - rect.left;
+                    this.scrollbarPosStart = parseFloat(this.thumbH.style.left || 0);
+                } else {
+                    this.isDraggingScrollbarV = true;
+                    const rect = this.scrollbarV.getBoundingClientRect();
+                    this.scrollbarDragStart = e.clientY - rect.top;
+                    this.scrollbarPosStart = parseFloat(this.thumbV.style.top || 0);
+                }
+            }
+            
+            // 处理点击滚动条轨道
+            handleScrollbarTrackClick(e, direction) {
+                e.preventDefault();
+                e.stopPropagation();
+                
+                if (direction === 'horizontal') {
+                    const rect = this.scrollbarH.getBoundingClientRect();
+                    const clickX = e.clientX - rect.left;
+                    const thumbWidth = this.thumbH.offsetWidth;
+                    const scrollbarWidth = rect.width;
+                    const maxScroll = scrollbarWidth - thumbWidth;
+                    
+                    const targetThumbPos = clickX - thumbWidth / 2;
+                    const clampedPos = Math.max(0, Math.min(maxScroll, targetThumbPos));
+                    const scrollPercent = clampedPos / maxScroll;
+                    
+                    const viewportWidth = this.viewport.offsetWidth;
+                    const scaledVirtualWidth = this.virtualWidth * this.scale;
+                    
+                    this.translateX = -scrollPercent * (scaledVirtualWidth - viewportWidth);
+                    
+                } else {
+                    const rect = this.scrollbarV.getBoundingClientRect();
+                    const clickY = e.clientY - rect.top;
+                    const thumbHeight = this.thumbV.offsetHeight;
+                    const scrollbarHeight = rect.height;
+                    const maxScroll = scrollbarHeight - thumbHeight;
+                    
+                    const targetThumbPos = clickY - thumbHeight / 2;
+                    const clampedPos = Math.max(0, Math.min(maxScroll, targetThumbPos));
+                    const scrollPercent = clampedPos / maxScroll;
+                    
+                    const viewportHeight = this.viewport.offsetHeight;
+                    const scaledVirtualHeight = this.virtualHeight * this.scale;
+                    
+                    this.translateY = -scrollPercent * (scaledVirtualHeight - viewportHeight);
+                }
+                
+                this.updateTransform();
+                this.drawGrid();
+                this.updateScrollbars();
+            }
+        }
+        
+        // 初始化画布
+        const canvas = new FigmaCanvas();
+    </script>
+</body>
+</html>
